@@ -228,6 +228,8 @@ def parse_xml(xml_source, filename=None, collar_correction="off"):
     Correction is opt-in. Pass "auto" to enable conservative detection.
     Zero/missing (including empty) DrillBitDia uses 89 mm; explicit positive
     diameters are preserved. diameter_source records the fallback per hole.
+    Entries with no HoleName AND a zero/missing DrillBitDia (Deswik helper
+    entries at the end of each ring) are not drilled holes and are skipped.
     """
     tree = ET.parse(xml_source)
     root = tree.getroot()
@@ -255,13 +257,18 @@ def parse_xml(xml_source, filename=None, collar_correction="off"):
             raise ValueError("diamètre de forage invalide") from exc
         if not math.isfinite(drill_dia) or drill_dia < 0:
             raise ValueError("le diamètre de forage doit être fini et positif")
+        hole_id   = _text(hole, "drp:HoleId")   or ""
+        hole_name = _text(hole, "drp:HoleName") or ""
+
+        # Deswik ends each ring with helper entries that have no HoleName and a zero/missing
+        # DrillBitDia. They are not drilled holes: skip them instead of giving them 89 mm.
+        if drill_dia == 0 and not hole_name.strip():
+            continue
+
         diameter_source = "xml"
         if drill_dia == 0:
             drill_dia = DEFAULT_DIAMETER_MM
             diameter_source = "fallback_zero" if raw_dia else "fallback_missing"
-
-        hole_id   = _text(hole, "drp:HoleId")   or ""
-        hole_name = _text(hole, "drp:HoleName") or ""
         distance = math.sqrt((x2 - x1) ** 2 + (y2 - y1) ** 2 + (z2 - z1) ** 2)
         display = _hole_display_name(hole_name, hole_id)
         label = _format_hole_label(hole_name, hole_id, distance)
